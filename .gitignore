@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+
+.DS_Store
+
+.sync_accounts.json
+.onelap_sync.log
+.onelap_sync.stdout.log
+.onelap_sync.stderr.log
+.onelap_sync_state.json
+.strava_tokens/
+
+.onelap_downloads/
+uploaded/

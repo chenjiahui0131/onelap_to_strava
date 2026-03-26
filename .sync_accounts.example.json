@@ -1,0 +1,19 @@
+{
+  "poll_interval_minutes": 15,
+  "download_root": "./.onelap_downloads",
+  "archive_root": "./uploaded",
+  "accounts": [
+    {
+      "name": "coffee",
+      "onelap": {
+        "username": "YOUR_ONELAP_PHONE_OR_EMAIL",
+        "password": "YOUR_ONELAP_PASSWORD"
+      },
+      "strava": {
+        "client_id": "YOUR_STRAVA_CLIENT_ID",
+        "client_secret": "YOUR_STRAVA_CLIENT_SECRET"
+      },
+      "sync_start_at": "2026-03-26 00:00:00"
+    }
+  ]
+}
