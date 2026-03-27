@@ -5,6 +5,7 @@ LABEL="health-sync-onelap"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SERVICE_PATH="/etc/systemd/system/${LABEL}.service"
 TIMER_PATH="/etc/systemd/system/${LABEL}.timer"
+LOGROTATE_PATH="/etc/logrotate.d/${LABEL}"
 
 if [[ "${EUID}" -ne 0 ]]; then
   if command -v sudo >/dev/null 2>&1; then
@@ -19,6 +20,9 @@ systemctl disable --now "${LABEL}.timer" 2>/dev/null || true
 
 echo "Removing systemd units..."
 rm -f "${SERVICE_PATH}" "${TIMER_PATH}"
+
+echo "Removing logrotate config..."
+rm -f "${LOGROTATE_PATH}"
 
 echo "Reloading systemd..."
 systemctl daemon-reload

@@ -6,7 +6,8 @@ Scheduled automation for syncing Onelap web activities to Strava across multiple
 
 - Sync new Onelap web activities to Strava on a schedule
 - Support multiple Onelap and Strava account pairs with isolated state
-- Keep a separate `last_synced_at` watermark for each account
+- Keep a separate versioned sync state for each account
+- Deduplicate uploads with recent `record_id` history to tolerate out-of-order Onelap arrivals
 - Store separate Strava OAuth tokens for each account in `.strava_tokens/`
 - Archive successful FIT files per account under `uploaded/[username]/`
 - Write a sibling `.txt` file for each failed upload with the error reason
@@ -22,6 +23,7 @@ Scheduled automation for syncing Onelap web activities to Strava across multiple
 - [`uninstall_onelap_sync_systemd.sh`](./uninstall_onelap_sync_systemd.sh): Removes the scheduled Ubuntu `systemd` timer
 - [`health-sync-onelap.service.template`](./health-sync-onelap.service.template): Template for the Ubuntu `systemd` service
 - [`health-sync-onelap.timer.template`](./health-sync-onelap.timer.template): Template for the Ubuntu `systemd` timer
+- [`health-sync-onelap.logrotate.template`](./health-sync-onelap.logrotate.template): Template for Ubuntu log retention
 - [`.sync_accounts.example.json`](./.sync_accounts.example.json): Example multi-account config for Onelap and Strava pairs
 
 ## Docs
@@ -32,7 +34,7 @@ Scheduled automation for syncing Onelap web activities to Strava across multiple
 
 ## Requirements
 
-1. Python 3.10+
+1. Python 3.8+
 2. Either macOS with `launchd` or Ubuntu with `systemd`
 3. A Strava API application created at `https://www.strava.com/settings/api`
 4. Strava callback domain configured to allow `localhost` or `127.0.0.1`
@@ -74,9 +76,19 @@ Behavior notes:
 - Each configured account gets its own state entry in `.onelap_sync_state.json`
 - Each configured account gets its own token file in `.strava_tokens/`
 - If a newly added account omits `sync_start_at`, the initial watermark defaults to the current time
+- State files are versioned and automatically migrated when the schema changes
+- The sync checks records from the most recent 3 days, or the latest 5 records if the last 3 days are empty
+- Each account keeps the most recent 25 synced `record_id` values for deduplication
+- Ubuntu installs a `logrotate` rule that keeps the last 7 daily log files
 - Uploaded Strava activities use an empty description by default
 - Successful uploads are archived to `uploaded/[username]/`
 - Failed downloads stay under `.onelap_downloads/<account>/failed/`
+
+For local testing without touching production state, you can point the script at a separate state file:
+
+```bash
+ONELAP_SYNC_STATE_PATH=.onelap_sync_state.local.json python3 sync_onelap_to_strava.py
+```
 
 ## Manual Sync
 

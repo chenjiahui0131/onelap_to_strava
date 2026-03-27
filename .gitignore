@@ -8,6 +8,9 @@ __pycache__/
 .onelap_sync.stdout.log
 .onelap_sync.stderr.log
 .onelap_sync_state.json
+.onelap_sync_state.json.v*.bak
+.onelap_sync_state.*.json
+.onelap_sync_state.*.json.v*.bak
 .strava_tokens/
 
 .onelap_downloads/

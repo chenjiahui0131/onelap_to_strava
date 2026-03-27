@@ -5,12 +5,14 @@ LABEL="health-sync-onelap"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SERVICE_TEMPLATE="${PROJECT_DIR}/${LABEL}.service.template"
 TIMER_TEMPLATE="${PROJECT_DIR}/${LABEL}.timer.template"
+LOGROTATE_TEMPLATE="${PROJECT_DIR}/${LABEL}.logrotate.template"
 SYNC_ACCOUNTS_PATH="${PROJECT_DIR}/.sync_accounts.json"
 PYTHON3_BIN="$(command -v python3)"
 RUN_AS_USER="${SUDO_USER:-$USER}"
 SYSTEMD_DIR="/etc/systemd/system"
 SERVICE_PATH="${SYSTEMD_DIR}/${LABEL}.service"
 TIMER_PATH="${SYSTEMD_DIR}/${LABEL}.timer"
+LOGROTATE_PATH="/etc/logrotate.d/${LABEL}"
 
 if [[ ! -f "${SERVICE_TEMPLATE}" ]]; then
   echo "Missing service template: ${SERVICE_TEMPLATE}" >&2
@@ -19,6 +21,11 @@ fi
 
 if [[ ! -f "${TIMER_TEMPLATE}" ]]; then
   echo "Missing timer template: ${TIMER_TEMPLATE}" >&2
+  exit 1
+fi
+
+if [[ ! -f "${LOGROTATE_TEMPLATE}" ]]; then
+  echo "Missing logrotate template: ${LOGROTATE_TEMPLATE}" >&2
   exit 1
 fi
 
@@ -65,7 +72,12 @@ sed \
   -e "s|__ON_UNIT_ACTIVE_SEC__|${START_INTERVAL}|g" \
   "${TIMER_TEMPLATE}" > "${TIMER_PATH}"
 
-chmod 644 "${SERVICE_PATH}" "${TIMER_PATH}"
+echo "Installing logrotate config..."
+sed \
+  -e "s|__PROJECT_DIR__|${PROJECT_DIR}|g" \
+  "${LOGROTATE_TEMPLATE}" > "${LOGROTATE_PATH}"
+
+chmod 644 "${SERVICE_PATH}" "${TIMER_PATH}" "${LOGROTATE_PATH}"
 
 echo "Reloading systemd..."
 systemctl daemon-reload
@@ -81,6 +93,6 @@ echo "Useful commands:"
 echo "  systemctl status ${LABEL}.timer"
 echo "  systemctl list-timers ${LABEL}.timer"
 echo "  journalctl -u ${LABEL}.service -n 100 --no-pager"
+echo "  sudo logrotate -f ${LOGROTATE_PATH}"
 echo "  tail -f ${PROJECT_DIR}/.onelap_sync.stdout.log"
 echo "  tail -f ${PROJECT_DIR}/.onelap_sync.stderr.log"
-

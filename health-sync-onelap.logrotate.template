@@ -1,0 +1,13 @@
+__PROJECT_DIR__/.onelap_sync.log
+__PROJECT_DIR__/.onelap_sync.stdout.log
+__PROJECT_DIR__/.onelap_sync.stderr.log
+{
+    daily
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}
+

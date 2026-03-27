@@ -15,6 +15,12 @@
 - 本地是主开发环境。
 - 调试、重构、结构整理优先在本地完成。
 - 本地生成的敏感配置、token、状态文件不应提交到 Git。
+- 本地测试默认应避免直接污染 Ubuntu 正在使用的生产 state。
+- 需要测试同步逻辑时，优先使用单独的本地 state 文件，例如：
+
+```bash
+ONELAP_SYNC_STATE_PATH=.onelap_sync_state.local.json python3 sync_onelap_to_strava.py
+```
 
 ## 远端部署约定
 
@@ -47,8 +53,9 @@ ssh azure
 
 1. 当前本地改动是否已完成
 2. 是否需要同步本地配置与 token
-3. 是否需要同步最新 `.onelap_sync_state.json`
+3. 是否真的需要同步最新 `.onelap_sync_state.json`
 4. 远端 Python 环境是否兼容
 5. 定时任务是否安装成功
 6. 最近一次执行日志是否正常
 
+通常情况下，部署代码时不覆盖 Ubuntu 的生产 state。只有在明确执行状态迁移、修复或初始化时，才同步 state 文件。
