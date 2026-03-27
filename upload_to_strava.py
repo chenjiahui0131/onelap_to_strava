@@ -13,6 +13,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 
 AUTH_URL = "https://www.strava.com/oauth/authorize"
@@ -73,7 +74,13 @@ def redirect_uri() -> str:
     return "http://127.0.0.1:8765/exchange_token"
 
 
-def request_json(url: str, *, method: str = "GET", data: bytes | None = None, headers: dict[str, str] | None = None) -> dict:
+def request_json(
+    url: str,
+    *,
+    method: str = "GET",
+    data: Optional[bytes] = None,
+    headers: Optional[Dict[str, str]] = None,
+) -> dict:
     req = urllib.request.Request(url, data=data, method=method)
     for key, value in (headers or {}).items():
         req.add_header(key, value)
@@ -114,7 +121,7 @@ def save_tokens(tokens: dict, tokens_file: Path = TOKENS_PATH) -> None:
     tokens_file.write_text(json.dumps(tokens, indent=2), encoding="utf-8")
 
 
-def load_tokens(tokens_file: Path = TOKENS_PATH) -> dict | None:
+def load_tokens(tokens_file: Path = TOKENS_PATH) -> Optional[dict]:
     if tokens_file.exists():
         return json.loads(tokens_file.read_text(encoding="utf-8"))
     return None
@@ -140,7 +147,7 @@ def ensure_access_token(client_id: str, client_secret: str, tokens_file: Path = 
 
 def run_local_oauth_flow(client_id: str, client_secret: str) -> dict:
     state = secrets.token_urlsafe(16)
-    auth_code_holder: dict[str, str] = {}
+    auth_code_holder: Dict[str, str] = {}
 
     class OAuthHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
@@ -231,9 +238,9 @@ def file_data_type(path: Path) -> str:
     raise SystemExit("Unsupported file extension. Use .fit, .tcx, .gpx, or their .gz variants.")
 
 
-def multipart_body(fields: dict[str, str], file_field: str, file_path: Path) -> tuple[bytes, str]:
+def multipart_body(fields: Dict[str, str], file_field: str, file_path: Path) -> Tuple[bytes, str]:
     boundary = f"----HealthSync{secrets.token_hex(16)}"
-    parts: list[bytes] = []
+    parts: List[bytes] = []
 
     for name, value in fields.items():
         parts.append(f"--{boundary}\r\n".encode("utf-8"))
@@ -260,9 +267,9 @@ def upload_file(
     *,
     access_token: str,
     file_path: Path,
-    name: str | None,
-    description: str | None,
-    sport_type: str | None,
+    name: Optional[str],
+    description: Optional[str],
+    sport_type: Optional[str],
     commute: bool,
     trainer: bool,
 ) -> dict:

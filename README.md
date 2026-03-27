@@ -1,6 +1,6 @@
 # Health Sync for Strava
 
-Scheduled macOS automation for syncing Onelap web activities to Strava across multiple account pairs.
+Scheduled automation for syncing Onelap web activities to Strava across multiple account pairs on macOS or Ubuntu.
 
 ## Features
 
@@ -15,15 +15,25 @@ Scheduled macOS automation for syncing Onelap web activities to Strava across mu
 
 - [`sync_onelap_to_strava.py`](./sync_onelap_to_strava.py): Logs into Onelap Web, downloads new FIT files, and uploads them to Strava
 - [`upload_to_strava.py`](./upload_to_strava.py): Strava uploader with OAuth token refresh
-- [`install_onelap_sync.sh`](./install_onelap_sync.sh): Installs the scheduled Onelap sync `launchd` agent
-- [`uninstall_onelap_sync.sh`](./uninstall_onelap_sync.sh): Removes the scheduled Onelap sync `launchd` agent
-- [`com.coffee.healthsync.onelap-sync.plist.template`](./com.coffee.healthsync.onelap-sync.plist.template): Template for the scheduled sync agent
+- [`install_onelap_sync.sh`](./install_onelap_sync.sh): Installs the scheduled macOS `launchd` sync agent
+- [`uninstall_onelap_sync.sh`](./uninstall_onelap_sync.sh): Removes the scheduled macOS `launchd` sync agent
+- [`com.coffee.healthsync.onelap-sync.plist.template`](./com.coffee.healthsync.onelap-sync.plist.template): Template for the macOS scheduled sync agent
+- [`install_onelap_sync_systemd.sh`](./install_onelap_sync_systemd.sh): Installs the scheduled Ubuntu `systemd` timer
+- [`uninstall_onelap_sync_systemd.sh`](./uninstall_onelap_sync_systemd.sh): Removes the scheduled Ubuntu `systemd` timer
+- [`health-sync-onelap.service.template`](./health-sync-onelap.service.template): Template for the Ubuntu `systemd` service
+- [`health-sync-onelap.timer.template`](./health-sync-onelap.timer.template): Template for the Ubuntu `systemd` timer
 - [`.sync_accounts.example.json`](./.sync_accounts.example.json): Example multi-account config for Onelap and Strava pairs
+
+## Docs
+
+- [`AGENTS.md`](./AGENTS.md): Project-level collaboration conventions
+- [`docs/workflow.md`](./docs/workflow.md): Local-first development workflow
+- [`docs/deployment-ubuntu.md`](./docs/deployment-ubuntu.md): Ubuntu deployment and operations guide
 
 ## Requirements
 
-1. macOS with `launchd`
-2. Python 3.10+
+1. Python 3.10+
+2. Either macOS with `launchd` or Ubuntu with `systemd`
 3. A Strava API application created at `https://www.strava.com/settings/api`
 4. Strava callback domain configured to allow `localhost` or `127.0.0.1`
 
@@ -90,11 +100,40 @@ Remove it later if you do not need it:
 ./uninstall_onelap_sync.sh
 ```
 
+Install the scheduled Ubuntu sync timer:
+
+```bash
+./install_onelap_sync_systemd.sh
+```
+
+Remove it later if you do not need it:
+
+```bash
+./uninstall_onelap_sync_systemd.sh
+```
+
+For a headless Ubuntu server, the simplest setup is:
+
+1. Copy the repository to the server.
+2. Copy your local `.sync_accounts.json` and `.strava_tokens/` to the server.
+3. Run `./install_onelap_sync_systemd.sh` over SSH.
+
+Copying the existing `.strava_tokens/` is recommended because first-time Strava OAuth is much easier on your local machine than on a headless server.
+
 ## Useful Commands
 
 ```bash
 launchctl print gui/$(id -u)/com.coffee.healthsync.onelap-sync
 launchctl kickstart -k gui/$(id -u)/com.coffee.healthsync.onelap-sync
+tail -f .onelap_sync.stdout.log
+tail -f .onelap_sync.stderr.log
+tail -f .onelap_sync.log
+```
+
+```bash
+systemctl status health-sync-onelap.timer
+systemctl list-timers health-sync-onelap.timer
+journalctl -u health-sync-onelap.service -n 100 --no-pager
 tail -f .onelap_sync.stdout.log
 tail -f .onelap_sync.stderr.log
 tail -f .onelap_sync.log

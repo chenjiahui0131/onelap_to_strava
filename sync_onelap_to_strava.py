@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from typing import Dict, List, Tuple
 
 from upload_to_strava import ensure_access_token, get_upload_status, upload_file
 
@@ -201,7 +202,7 @@ def onelap_login(*, username: str, password: str) -> str:
     return payload["data"][0]["token"]
 
 
-def generate_signed_headers(params: dict) -> dict[str, str]:
+def generate_signed_headers(params: dict) -> Dict[str, str]:
     nonce = "".join(random.choice(string.ascii_letters + string.digits) for _ in range(16))
     timestamp = str(int(time.time()))
     all_params = {**params, "nonce": nonce, "timestamp": timestamp}
@@ -211,7 +212,7 @@ def generate_signed_headers(params: dict) -> dict[str, str]:
     return {"nonce": nonce, "timestamp": timestamp, "sign": sign}
 
 
-def fetch_activity_records(token: str) -> list[dict]:
+def fetch_activity_records(token: str) -> List[dict]:
     query = urllib.parse.urlencode({"tk": token})
     url = f"{ONELAP_ANALYSIS_LIST_URL}?{query}"
     req = urllib.request.Request(
@@ -226,7 +227,7 @@ def fetch_activity_records(token: str) -> list[dict]:
     return payload.get("data", [])
 
 
-def record_sort_key(record: dict) -> tuple[int, int]:
+def record_sort_key(record: dict) -> Tuple[int, int]:
     return (int(record.get("startRidingTime", 0)), int(record.get("created_at", 0)))
 
 

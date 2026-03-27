@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Health Sync Onelap to Strava on a schedule
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=__ON_UNIT_ACTIVE_SEC__
+Persistent=true
+Unit=health-sync-onelap.service
+
+[Install]
+WantedBy=timers.target
+

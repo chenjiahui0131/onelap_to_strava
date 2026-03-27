@@ -1,0 +1,13 @@
+[Unit]
+Description=Health Sync Onelap to Strava job
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__RUN_AS_USER__
+WorkingDirectory=__PROJECT_DIR__
+ExecStart=__PYTHON3__ __PROJECT_DIR__/sync_onelap_to_strava.py
+StandardOutput=append:__PROJECT_DIR__/.onelap_sync.stdout.log
+StandardError=append:__PROJECT_DIR__/.onelap_sync.stderr.log
+
