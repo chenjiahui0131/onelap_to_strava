@@ -23,7 +23,7 @@ ONELAP_ANALYSIS_LIST_URL = "https://u.onelap.cn/analysis/list"
 ONELAP_SIGN_KEY = "fe9f8382418fcdeb136461cac6acae7b"
 SYNC_ACCOUNTS_PATH = Path(".sync_accounts.json")
 TOKENS_DIR = Path(".strava_tokens")
-STATE_VERSION = 2
+STATE_VERSION = 3
 DEFAULT_LOOKBACK_DAYS = 3
 DEFAULT_FALLBACK_RECORDS = 5
 DEFAULT_RECENT_SYNCED_IDS_LIMIT = 25
@@ -59,6 +59,7 @@ def sync_account(*, account: dict, state: dict, download_root: Path, archive_roo
     baseline_synced_at = parse_sync_timestamp(state_entry["baseline_synced_at"])
     last_synced_at = parse_sync_timestamp(state_entry["last_synced_at"])
     recent_synced_ids = list(state_entry.get("recent_synced_record_ids", []))
+    permanently_rejected_records = dict(state_entry.get("permanently_rejected_records", {}))
 
     access_token = ensure_access_token(
         str(account["strava"]["client_id"]),
@@ -77,10 +78,14 @@ def sync_account(*, account: dict, state: dict, download_root: Path, archive_roo
     uploaded_dir = archive_root / sanitize_path_component(username)
 
     synced = 0
+    permanently_skipped = 0
     for record in candidate_records:
         record_id = str(record["_id"])
         activity_at = parse_activity_datetime(record)
         if record_id in recent_synced_ids:
+            continue
+        if record_id in permanently_rejected_records:
+            permanently_skipped += 1
             continue
         if activity_at <= baseline_synced_at:
             continue
@@ -123,22 +128,35 @@ def sync_account(*, account: dict, state: dict, download_root: Path, archive_roo
             }
             synced += 1
         except Exception as exc:
+            error_message = str(exc)
             failed_path = archive_file_if_present(pending_path, failed_dir, fallback_name=file_name)
             write_failure_note(
                 failed_path=failed_path,
                 original_path=pending_path,
-                error_message=str(exc),
+                error_message=error_message,
                 record=record,
                 account_key=account_key,
             )
+            if is_strava_rejection_error(error_message):
+                permanently_rejected_records[record_id] = {
+                    "reason": error_message,
+                    "record_date": record.get("date"),
+                    "file_name": failed_path.name,
+                    "rejected_at": timestamp(),
+                }
+                state_entry["permanently_rejected_records"] = permanently_rejected_records
+                log(f"[{account_key}] Marked record {record_id} as permanently rejected by Strava")
             log(f"[{account_key}] Failed to sync record {record_id}: {exc}")
             log(f"[{account_key}] Moved failed download to {failed_path}")
 
     if synced == 0:
-        log(
-            f"[{account_key}] No unsynced Onelap activities found in the recent lookback window "
+        message = (
+            f"[{account_key}] No eligible Onelap activities found in the recent lookback window "
             f"(last_synced_at={format_sync_timestamp(last_synced_at)})"
         )
+        if permanently_skipped:
+            message += f"; skipped {permanently_skipped} permanently rejected record(s)"
+        log(message)
     return synced
 
 
@@ -175,6 +193,7 @@ def ensure_account_state(state: dict, account: dict) -> dict:
             "baseline_synced_at": initial_sync_timestamp(account),
             "last_synced_at": initial_sync_timestamp(account),
             "recent_synced_record_ids": [],
+            "permanently_rejected_records": {},
         }
     state_entry = accounts_state[account_key]
     state_entry.setdefault("username", str(account["onelap"]["username"]))
@@ -183,6 +202,9 @@ def ensure_account_state(state: dict, account: dict) -> dict:
     state_entry.setdefault("last_synced_at", initial_timestamp)
     state_entry["recent_synced_record_ids"] = normalize_recent_synced_ids(
         state_entry.get("recent_synced_record_ids", [])
+    )
+    state_entry["permanently_rejected_records"] = normalize_permanent_rejections(
+        state_entry.get("permanently_rejected_records", {})
     )
     return state_entry
 
@@ -266,8 +288,13 @@ def migrate_state(state: dict, state_path: Path) -> dict:
     migrated = state
     if version < 2:
         migrated = migrate_state_v1_to_v2(migrated)
-        backup_state_file(state_path, version)
-        save_state(migrated)
+        version = 2
+    if version < 3:
+        migrated = migrate_state_v2_to_v3(migrated)
+        version = 3
+
+    backup_state_file(state_path, int(state.get("version", 1)))
+    save_state(migrated)
 
     return migrated
 
@@ -289,6 +316,21 @@ def migrate_state_v1_to_v2(state: dict) -> dict:
             "last_synced_at": entry.get("last_synced_at", format_sync_timestamp(datetime.now())),
             "last_record": last_record,
             "recent_synced_record_ids": recent_synced_record_ids,
+        }
+    return migrated
+
+
+def migrate_state_v2_to_v3(state: dict) -> dict:
+    migrated = {
+        "version": STATE_VERSION,
+        "accounts": {},
+    }
+    for account_key, entry in state.get("accounts", {}).items():
+        migrated["accounts"][account_key] = {
+            **entry,
+            "permanently_rejected_records": normalize_permanent_rejections(
+                entry.get("permanently_rejected_records", {})
+            ),
         }
     return migrated
 
@@ -370,6 +412,19 @@ def parse_activity_datetime(record: dict) -> datetime:
     if record.get("created_at"):
         return datetime.fromtimestamp(safe_int(record["created_at"]))
     raise RuntimeError(f"Missing activity date in record {record.get('_id')}")
+
+
+def normalize_permanent_rejections(records: dict) -> dict:
+    normalized = {}
+    for record_id, info in records.items():
+        if not record_id:
+            continue
+        normalized[str(record_id)] = dict(info or {})
+    return normalized
+
+
+def is_strava_rejection_error(error_message: str) -> bool:
+    return error_message.startswith("Strava rejected the upload:")
 
 
 def parse_sync_timestamp(value: str) -> datetime:

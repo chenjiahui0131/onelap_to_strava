@@ -82,6 +82,7 @@ Behavior notes:
 - State files are versioned and automatically migrated when the schema changes
 - The sync checks records from the most recent 3 days, or the latest 5 records if the last 3 days are empty
 - Each account keeps the most recent 25 synced `record_id` values for deduplication
+- Records explicitly rejected by Strava are permanently recorded in state and will never be retried
 - Ubuntu installs a `logrotate` rule that keeps the last 7 daily log files
 - Uploaded Strava activities use an empty description by default
 - Successful uploads are archived to `uploaded/[username]/`
