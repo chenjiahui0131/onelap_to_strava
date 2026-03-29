@@ -51,6 +51,7 @@ ssh azure
 - 项目说明见 [`README.md`](./README.md)
 - 开发协作流程见 [`docs/workflow.md`](./docs/workflow.md)
 - Ubuntu 部署说明见 [`docs/deployment-ubuntu.md`](./docs/deployment-ubuntu.md)
+- 新增账号流程见 [`docs/add-account.md`](./docs/add-account.md)
 
 ## 文档维护原则
 
@@ -59,3 +60,4 @@ ssh azure
 - 具体操作步骤、部署细节、排障方法放到 `docs/`。
 - 未来新增功能时，若影响协作方式或部署方式，应同步更新文档。
 - 若状态文件结构发生变化，应采用“版本化 + 自动迁移 + 备份”的方式演进。
+- 文档中不要记录真实账号、密码、token 或临时导入用的敏感文件内容。

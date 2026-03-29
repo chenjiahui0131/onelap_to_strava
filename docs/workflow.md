@@ -59,3 +59,9 @@ ssh azure
 6. 最近一次执行日志是否正常
 
 通常情况下，部署代码时不覆盖 Ubuntu 的生产 state。只有在明确执行状态迁移、修复或初始化时，才同步 state 文件。
+
+## 新增账号的标准方式
+
+- 新增账号默认先在本地完成
+- 优先使用脚本而不是手工编辑 `.sync_accounts.json`
+- 标准流程见 [`docs/add-account.md`](./add-account.md)

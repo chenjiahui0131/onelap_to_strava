@@ -12,6 +12,8 @@ __pycache__/
 .onelap_sync_state.*.json
 .onelap_sync_state.*.json.v*.bak
 .strava_tokens/
+*_info.txt
+*.secrets.txt
 
 .onelap_downloads/
 uploaded/

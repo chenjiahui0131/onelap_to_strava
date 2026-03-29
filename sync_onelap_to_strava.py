@@ -349,14 +349,26 @@ def fetch_activity_records(token: str) -> List[dict]:
 
 
 def record_sort_key(record: dict) -> Tuple[int, int]:
-    return (int(record.get("startRidingTime", 0)), int(record.get("created_at", 0)))
+    return (safe_int(record.get("startRidingTime")), safe_int(record.get("created_at")))
+
+
+def safe_int(value: object) -> int:
+    if value in (None, ""):
+        return 0
+    return int(value)
 
 
 def parse_activity_datetime(record: dict) -> datetime:
     if record.get("date"):
-        return datetime.strptime(record["date"], "%Y-%m-%d %H:%M")
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(record["date"], fmt)
+            except ValueError:
+                continue
     if record.get("startRidingTime"):
         return datetime.fromtimestamp(record["startRidingTime"] / 1000)
+    if record.get("created_at"):
+        return datetime.fromtimestamp(safe_int(record["created_at"]))
     raise RuntimeError(f"Missing activity date in record {record.get('_id')}")
 
 

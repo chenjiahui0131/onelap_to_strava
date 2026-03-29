@@ -16,6 +16,8 @@ Scheduled automation for syncing Onelap web activities to Strava across multiple
 
 - [`sync_onelap_to_strava.py`](./sync_onelap_to_strava.py): Logs into Onelap Web, downloads new FIT files, and uploads them to Strava
 - [`upload_to_strava.py`](./upload_to_strava.py): Strava uploader with OAuth token refresh
+- [`add_sync_account.py`](./add_sync_account.py): Validates a new OneLap account and inserts it into `.sync_accounts.json`
+- [`authorize_strava_account.py`](./authorize_strava_account.py): Completes Strava OAuth for one configured account
 - [`install_onelap_sync.sh`](./install_onelap_sync.sh): Installs the scheduled macOS `launchd` sync agent
 - [`uninstall_onelap_sync.sh`](./uninstall_onelap_sync.sh): Removes the scheduled macOS `launchd` sync agent
 - [`com.coffee.healthsync.onelap-sync.plist.template`](./com.coffee.healthsync.onelap-sync.plist.template): Template for the macOS scheduled sync agent
@@ -31,6 +33,7 @@ Scheduled automation for syncing Onelap web activities to Strava across multiple
 - [`AGENTS.md`](./AGENTS.md): Project-level collaboration conventions
 - [`docs/workflow.md`](./docs/workflow.md): Local-first development workflow
 - [`docs/deployment-ubuntu.md`](./docs/deployment-ubuntu.md): Ubuntu deployment and operations guide
+- [`docs/add-account.md`](./docs/add-account.md): Standard account onboarding flow
 
 ## Requirements
 
@@ -98,6 +101,20 @@ Run a one-off sync from Onelap Web to Strava:
 python3 sync_onelap_to_strava.py
 ```
 
+## Add A New Account
+
+If you have a local credential file like `account_info.txt`, you can validate and add the account with:
+
+```bash
+python3 add_sync_account.py account_info.txt
+```
+
+Then complete Strava authorization locally:
+
+```bash
+python3 authorize_strava_account.py YOUR_ACCOUNT_NAME
+```
+
 ## Scheduled Onelap Sync
 
 Install the scheduled macOS sync service:
@@ -154,5 +171,7 @@ tail -f .onelap_sync.log
 ## Security Notes
 
 - Do not commit `.sync_accounts.json` or any account token files under `.strava_tokens/`
+- Do not commit temporary credential files such as `*_info.txt` or `*.secrets.txt`
+- Delete temporary credential files after the account has been imported successfully
 - This repository intentionally ignores local config, tokens, logs, and runtime state
 - Create your own Strava API application before using this project
