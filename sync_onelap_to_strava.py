@@ -19,7 +19,8 @@ from upload_to_strava import ensure_access_token, get_upload_status, upload_file
 
 
 ONELAP_LOGIN_URL = "https://www.onelap.cn/api/login"
-ONELAP_ANALYSIS_LIST_URL = "https://u.onelap.cn/analysis/list"
+ONELAP_RECORD_LIST_URL = "https://u.onelap.cn/api/otm/ride_record/list"
+ONELAP_RECORD_DETAIL_URL = "https://u.onelap.cn/api/otm/ride_record/analysis"
 ONELAP_SIGN_KEY = "fe9f8382418fcdeb136461cac6acae7b"
 SYNC_ACCOUNTS_PATH = Path(".sync_accounts.json")
 TOKENS_DIR = Path(".strava_tokens")
@@ -95,6 +96,12 @@ def sync_account(*, account: dict, state: dict, download_root: Path, archive_roo
         pending_path = pending_dir / sanitize_filename(file_name)
 
         try:
+            if not record.get("durl"):
+                detail_record = fetch_activity_record_detail(onelap_token, record_id)
+                record.update(detail_record)
+                file_name = record.get("fileKey") or f"{record_id}.fit"
+                pending_path = pending_dir / sanitize_filename(file_name)
+
             log(f"[{account_key}] Downloading Onelap FIT for record {record_id} ({record.get('date', 'unknown date')})")
             download_file(record["durl"], pending_path)
 
@@ -376,18 +383,123 @@ def generate_signed_headers(params: dict) -> Dict[str, str]:
 
 
 def fetch_activity_records(token: str) -> List[dict]:
-    query = urllib.parse.urlencode({"tk": token})
-    url = f"{ONELAP_ANALYSIS_LIST_URL}?{query}"
-    req = urllib.request.Request(
-        url,
-        headers={"Referer": f"https://u.onelap.cn/analysis?tk={urllib.parse.quote(token, safe='')}"},
-    )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    records: List[dict] = []
+    page = 1
+    limit = 100
 
+    while True:
+        payload = request_onelap_json(
+            token,
+            ONELAP_RECORD_LIST_URL,
+            method="POST",
+            data={"page": page, "limit": limit},
+            referer="https://u.onelap.cn/record",
+        )
+        data = payload.get("data", {})
+        page_records = data.get("list", [])
+        records.extend(normalize_record_summary(record) for record in page_records)
+
+        pagination = data.get("pagination", {})
+        has_more = bool(pagination.get("has_more"))
+        if not has_more or not page_records:
+            break
+        page += 1
+
+    return records
+
+
+def fetch_activity_record_detail(token: str, record_id: str) -> dict:
+    payload = request_onelap_json(
+        token,
+        f"{ONELAP_RECORD_DETAIL_URL}/{record_id}",
+        referer="https://u.onelap.cn/record/details",
+    )
+    riding_record = payload.get("data", {}).get("ridingRecord", {})
+    if not riding_record:
+        raise RuntimeError(f"Onelap record detail missing ridingRecord: {payload}")
+    return normalize_record_detail(riding_record)
+
+
+def request_onelap_json(
+    token: str,
+    url: str,
+    *,
+    method: str = "GET",
+    data: dict | None = None,
+    referer: str = "https://u.onelap.cn/record",
+) -> dict:
+    body = None
+    headers = {
+        "Authorization": token,
+        "Referer": referer,
+    }
+    if data is not None:
+        body = json.dumps(data).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    req = urllib.request.Request(url, data=body, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as response:
+        content_type = response.headers.get("Content-Type", "")
+        text = response.read().decode("utf-8", errors="replace")
+
+    if "json" not in content_type.lower():
+        raise RuntimeError(f"Onelap API returned non-JSON content for {url}: {content_type}")
+
+    payload = json.loads(text)
     if payload.get("code") != 200:
-        raise RuntimeError(f"Onelap activity list failed: {payload}")
-    return payload.get("data", [])
+        raise RuntimeError(f"Onelap API request failed for {url}: {payload}")
+    return payload
+
+
+def normalize_record_summary(record: dict) -> dict:
+    record_id = str(record.get("id") or record.get("_id") or "")
+    if not record_id:
+        raise RuntimeError(f"Onelap record summary missing id: {record}")
+
+    normalized = {
+        "_id": record_id,
+        "date": record.get("start_riding_time") or record.get("date"),
+        "created_at": normalize_record_time_value(record.get("created_at")),
+        "startRidingTime": normalize_record_time_value(record.get("start_riding_time")),
+        "name": record.get("name"),
+    }
+    return normalized
+
+
+def normalize_record_detail(record: dict) -> dict:
+    return {
+        "_id": str(record.get("_id") or record.get("id") or ""),
+        "date": record.get("startRidingTime") and datetime.fromtimestamp(record["startRidingTime"] / 1000).strftime("%Y-%m-%d %H:%M")
+        or record.get("date"),
+        "created_at": normalize_record_time_value(record.get("created_at")),
+        "startRidingTime": normalize_record_time_value(record.get("startRidingTime")),
+        "name": record.get("name"),
+        "fileKey": record.get("fileKey") or record.get("fitUrl"),
+        "fitUrl": record.get("fitUrl"),
+        "durl": record.get("durl"),
+    }
+
+
+def normalize_record_time_value(value: object) -> object:
+    if value in (None, ""):
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                dt = datetime.strptime(value, fmt)
+                timestamp = dt.timestamp()
+                if fmt == "%Y-%m-%d":
+                    return int(timestamp)
+                return int(timestamp * 1000)
+            except ValueError:
+                continue
+        try:
+            return int(value)
+        except ValueError:
+            return value
+    return value
 
 
 def record_sort_key(record: dict) -> Tuple[int, int]:
