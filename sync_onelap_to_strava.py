@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -21,6 +22,7 @@ from upload_to_strava import ensure_access_token, get_upload_status, upload_file
 ONELAP_LOGIN_URL = "https://www.onelap.cn/api/login"
 ONELAP_RECORD_LIST_URL = "https://u.onelap.cn/api/otm/ride_record/list"
 ONELAP_RECORD_DETAIL_URL = "https://u.onelap.cn/api/otm/ride_record/analysis"
+ONELAP_FIT_CONTENT_URL = "https://u.onelap.cn/api/otm/ride_record/analysis/fit_content"
 ONELAP_SIGN_KEY = "fe9f8382418fcdeb136461cac6acae7b"
 SYNC_ACCOUNTS_PATH = Path(".sync_accounts.json")
 TOKENS_DIR = Path(".strava_tokens")
@@ -92,18 +94,18 @@ def sync_account(*, account: dict, state: dict, download_root: Path, archive_roo
             continue
 
         pending_dir.mkdir(parents=True, exist_ok=True)
-        file_name = record.get("fileKey") or f"{record_id}.fit"
-        pending_path = pending_dir / sanitize_filename(file_name)
+        file_name = build_record_filename(record, record_id)
+        pending_path = pending_dir / file_name
 
         try:
             if not record.get("durl"):
                 detail_record = fetch_activity_record_detail(onelap_token, record_id)
                 record.update(detail_record)
-                file_name = record.get("fileKey") or f"{record_id}.fit"
-                pending_path = pending_dir / sanitize_filename(file_name)
+                file_name = build_record_filename(record, record_id)
+                pending_path = pending_dir / file_name
 
             log(f"[{account_key}] Downloading Onelap FIT for record {record_id} ({record.get('date', 'unknown date')})")
-            download_file(record["durl"], pending_path)
+            download_file(build_fit_download_url(record), pending_path, token=onelap_token)
 
             upload = upload_file(
                 access_token=access_token,
@@ -547,8 +549,22 @@ def format_sync_timestamp(value: datetime) -> str:
     return value.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def download_file(url: str, destination: Path) -> None:
-    req = urllib.request.Request(url, headers={"User-Agent": "health-sync/1.0"})
+def build_fit_download_url(record: dict) -> str:
+    fit_path = record.get("fitUrl")
+    if fit_path:
+        encoded_path = base64.b64encode(str(fit_path).encode("utf-8")).decode("ascii")
+        return f"{ONELAP_FIT_CONTENT_URL}/{encoded_path}"
+    if record.get("durl"):
+        return str(record["durl"])
+    raise RuntimeError(f"Missing downloadable FIT url in record {record.get('_id')}")
+
+
+def download_file(url: str, destination: Path, token: str | None = None) -> None:
+    headers = {"User-Agent": "health-sync/1.0"}
+    if token:
+        headers["Authorization"] = token
+        headers["Referer"] = "https://u.onelap.cn/record/details"
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as response:
         destination.write_bytes(response.read())
 
@@ -579,22 +595,34 @@ def archive_file_if_present(file_path: Path, archive_directory: Path, fallback_n
     if file_path.exists():
         return archive_file(file_path, archive_directory)
     destination = unique_destination(fallback_name, archive_directory)
+    destination.parent.mkdir(parents=True, exist_ok=True)
     destination.touch(exist_ok=True)
     return destination
 
 
 def unique_destination(filename: str, archive_directory: Path) -> Path:
-    candidate = archive_directory / filename
+    safe_filename = build_archive_filename(filename)
+    candidate = archive_directory / safe_filename
     if not candidate.exists():
         return candidate
 
-    source = Path(filename)
+    source = Path(safe_filename)
     counter = 1
     while True:
         renamed = archive_directory / f"{source.stem}-{counter}{source.suffix}"
         if not renamed.exists():
             return renamed
         counter += 1
+
+
+def build_record_filename(record: dict, record_id: str) -> str:
+    raw_name = str(record.get("fileKey") or record.get("fitUrl") or f"{record_id}.fit")
+    return build_archive_filename(raw_name)
+
+
+def build_archive_filename(filename: str) -> str:
+    name = Path(str(filename)).name or "download.fit"
+    return sanitize_filename(name)
 
 
 def write_failure_note(*, failed_path: Path, original_path: Path, error_message: str, record: dict, account_key: str) -> None:

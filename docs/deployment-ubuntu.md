@@ -90,6 +90,13 @@ systemctl list-timers health-sync-onelap.timer --all --no-pager
 journalctl -u health-sync-onelap.service -n 100 --no-pager
 ```
 
+如果 `journalctl` 里只看到服务失败但看不到具体 Python 异常，继续查看项目 stderr：
+
+```bash
+cd ~/git/health_sync
+tail -n 100 .onelap_sync.stderr.log
+```
+
 查看项目日志：
 
 ```bash
@@ -112,3 +119,4 @@ sudo logrotate -f /etc/logrotate.d/health-sync-onelap
 - 当用户说“部署到 Ubuntu”时，默认就是部署到本文件记录的目标机
 - 默认部署代码，不覆盖远端生产 state
 - 如果状态结构升级，应通过脚本自动迁移，并在迁移前备份旧 state
+- 如果 OneLap 详情接口中的 `durl` 失效，不要只盯 `durl` 本身，当前项目应优先使用带鉴权的 `fit_content/{base64(fitUrl)}` 下载链路

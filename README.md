@@ -85,8 +85,10 @@ Behavior notes:
 - Records explicitly rejected by Strava are permanently recorded in state and will never be retried
 - Ubuntu installs a `logrotate` rule that keeps the last 7 daily log files
 - Uploaded Strava activities use an empty description by default
+- FIT downloads use OneLap's authenticated `fit_content/{base64(fitUrl)}` endpoint instead of the short-lived `durl`
 - Successful uploads are archived to `uploaded/[username]/`
 - Failed downloads stay under `.onelap_downloads/<account>/failed/`
+- Archive and failure paths normalize OneLap file names so nested paths like `geo/.../*.fit` do not break error handling
 
 For local testing without touching production state, you can point the script at a separate state file:
 
